@@ -125,7 +125,11 @@ memakai layer tersebut.
 3. **Siapkan data:** LLM membuat skenario, lalu pengguna menyetujui, mengubah, atau membuang labelnya.
 4. **Ukur model dasar:** bila sudah memenuhi target, studio menyarankan berhenti di sini.
 5. **Latih:** pemeriksaan awal berjalan dulu, baru job GPU dimulai.
-6. **Bandingkan dan pakai:** lihat hasil sebelum dan sesudah, lalu ekspor atau jalankan endpoint.
+6. **Bandingkan dan pakai:** lihat hasil sebelum dan sesudah, lalu ekspor atau jalankan endpoint dalam salah satu
+   mode:
+   - **router**: model kecil memilih tool; di bawah ambang confidence, keputusan dikembalikan ke LLM;
+   - **pre-selector**: model kecil memilih top-k tool, lalu LLM memutuskan dari daftar pendek itu. Lebih aman, dan
+     tetap menghemat token walaupun LLM-nya sudah akurat.
 
 MCP hanya menyediakan pilihan jawaban. Label yang benar tetap berasal dari trace atau dari data sintetis yang
 direview manusia.
@@ -145,6 +149,35 @@ direview manusia.
 
 Opsi "tidak perlu tool" dan "perlu klarifikasi" selalu tersedia di dataset routing. Tanpa keduanya, model dipaksa
 memilih tool untuk setiap pesan.
+
+## Proyek serupa
+
+| Proyek | Apa | Bedanya dengan simpang |
+|---|---|---|
+| [llama-mcp-router](https://github.com/u9401066/llama-mcp-router) | Menyaring tool sebelum dikirim ke model llama.cpp; selector bisa diganti (Laya, BM25) | Paling dekat. simpang mengukur dan melatih selector-nya, dan bisa mengekspor selector untuk router seperti ini |
+| [MCPTune](https://pypi.org/project/mcptune/) | Fine-tune LM generatif kecil untuk memanggil tool satu server MCP | simpang memakai decision model non-generatif dan mendahulukan evaluasi |
+| [MCP Semantic Tool Routing Benchmark](https://github.com/amrittmishra/mcp-semantic-tool-routing-benchmark) | Benchmark routing berbasis embedding, server sintetis | simpang membuat dataset dari tool milik pengguna, dimulai dari bahasa Indonesia |
+| [Switchcraft](https://www.alphaxiv.org/abs/2605.07112.md) | Router kecil yang memilih LLM mana untuk tool call | simpang memilih tool, bukan model |
+| [LiveMCPBench](https://arxiv.org/pdf/2508.01780), [RAG-MCP](https://arxiv.org/pdf/2505.03275) | Benchmark agent dan pemilihan tool lewat retrieval | Referensi riset untuk evaluasi |
+
+Temuan yang membentuk rencana: llama-mcp-router melaporkan model 27B yang diberi 41 tool sudah benar 96%, sementara
+pre-seleksi memangkas token prompt 73%. Karena itu laporan simpang menempatkan **biaya dan latensi** sejajar dengan
+akurasi, dan mode pre-selector menjadi bagian dari v1.
+
+## Tempat menjalankan evaluasi
+
+`simpang eval` berjalan di laptop; model dijalankan lewat adapter, lokal atau lewat API.
+
+| Model | Tempat | Catatan |
+|---|---|---|
+| Laya multilingual (322M) | Laptop (CPU/Mac) | Jalur tercepat untuk mencoba |
+| Kev 0.8B | Laptop (Mac M-series) atau GPU kecil | |
+| Kev 4B / 9B | GPU 16–24 GB (Kaggle T4, sewa per jam) | |
+| Nemotron 8B | GPU ≥ 24 GB (L4, A10, 4090) | T4 16 GB terlalu mepet untuk BF16 |
+| Clef-flash | API Workers AI | Tanpa GPU sendiri |
+| LLM pembanding | API | Diukur akurasi, latensi, dan biaya |
+
+Tahap 0 dirancang bisa dijalankan gratis atau hampir gratis.
 
 ## Arsitektur dan deployment
 

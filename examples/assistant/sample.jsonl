@@ -1,0 +1,16 @@
+{"state": "Tolong jadwalin meeting sama tim sales besok jam 10 pagi ya", "label": "calendar_create_event", "label_source": "human", "lang": "id"}
+{"state": "besok ada meeting apa aja?", "label": "calendar_list_events", "label_source": "human", "lang": "id", "tags": ["informal"]}
+{"state": "Kirim email ke pak Budi, bilang laporannya nyusul Jumat", "label": "email_send", "label_source": "human", "lang": "id"}
+{"state": "cariin email dari finance soal invoice bulan lalu dong", "label": "email_search", "label_source": "human", "lang": "id", "tags": ["informal"]}
+{"state": "Ada file proposal klien yang terbaru gak di drive?", "label": "drive_search", "label_source": "human", "lang": "id"}
+{"state": "Jakarta besok hujan ga?", "label": "weather_forecast", "label_source": "human", "lang": "id", "tags": ["informal"]}
+{"state": "500 USD berapa rupiah sekarang?", "label": "currency_convert", "label_source": "human", "lang": "id"}
+{"state": "ingetin aku jam 3 sore buat call client", "label": "reminder_create", "label_source": "human", "lang": "id", "tags": ["informal"]}
+{"state": "Please set up a sync with the delivery team on Monday 9am, invite Sari", "label": "calendar_create_event", "label_source": "human", "lang": "en"}
+{"state": "tolong forward email terakhir dari Dian ke grup project", "label": "clarify", "label_source": "human", "lang": "id", "tags": ["ambiguous"], "note": "which group, and forwarding is not a listed tool"}
+{"state": "makasih ya, udah beres semua", "label": "none", "label_source": "human", "lang": "id"}
+{"state": "Apa bedanya OTC sama MRC?", "label": "none", "label_source": "human", "lang": "id", "tags": ["knowledge"]}
+{"state": "kirim dong", "label": "clarify", "label_source": "human", "lang": "id", "tags": ["ambiguous"]}
+{"state": "Can you check the meeting schedule tomorrow, terus kalau kosong jam 2 bikinin meeting sama Andi", "label": "calendar_list_events", "label_source": "human", "lang": "mixed", "tags": ["multi-intent"], "note": "first step of a two-step request"}
+{"state": "cuaca di Bandung weekend ini gimana, mau ke sana", "label": "weather_forecast", "label_source": "human", "lang": "mixed"}
+{"state": "remind me tomorrow morning buat bayar tagihan listrik", "label": "reminder_create", "label_source": "human", "lang": "mixed"}

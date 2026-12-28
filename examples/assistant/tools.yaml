@@ -1,0 +1,19 @@
+# Example tool list for a small office assistant. In real use: `simpang tools <your-mcp-url> -o tools.yaml`.
+source: example
+tools:
+  - name: calendar_create_event
+    description: Create a calendar event with a title, start and end time, and optional attendees.
+  - name: calendar_list_events
+    description: List calendar events in a date range.
+  - name: email_send
+    description: Send an email to one or more recipients with a subject and body.
+  - name: email_search
+    description: Search the mailbox by sender, subject, keyword or date.
+  - name: drive_search
+    description: Find documents or files in the shared drive by name or content.
+  - name: weather_forecast
+    description: Get the weather forecast for a city and date.
+  - name: currency_convert
+    description: Convert an amount between currencies at today's rate.
+  - name: reminder_create
+    description: Set a reminder for the user at a given time.
