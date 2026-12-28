@@ -1,0 +1,36 @@
+id: nemotron-3.5-decision-8b
+name: Nemotron 3.5 Decision 8B
+status: tunable            # tunable | eval_only
+checked: 2026-12-28
+source: https://build.nvidia.com/nvidia/nemotron-3.5-decision-8b/modelcard
+question_types: [choice, noul, score]
+limits:
+  max_options: 256
+  max_options_by_server: {transformers: 26}
+  context_tokens: 131072
+tuning:
+  method: lora
+  allowed_precision: [bf16]
+  frozen: [embeddings, decision_head]
+  target_groups: [attention, mlp]
+  min_vram_gib: 24
+confidence:
+  calibrated: false
+  after_training: fit_threshold
+rules:
+  - when: precision == "nvfp4"
+    level: block
+    message: Train from the BF16 checkpoint, then quantize after training.
+    source: https://docs.nvidia.com/nemo/automodel/recipes-e2e-examples/nemotron-3-5-decision
+  - when: vram_gib < 18
+    level: block
+    message: Training needs a GPU with more than 18 GiB.
+    source: https://build.nvidia.com/nvidia/nemotron-3.5-decision-8b/modelcard
+  - when: server == "transformers" and options > 26
+    level: block
+    message: The Transformers server supports only 26 options; use another server or two-stage routing.
+    source: https://build.nvidia.com/nvidia/nemotron-3.5-decision-8b/modelcard
+  - when: "true"
+    level: suggest
+    message: Default to accuracy mode and fit the confidence threshold on validation data.
+    source: https://build.nvidia.com/nvidia/nemotron-3.5-decision-8b/modelcard

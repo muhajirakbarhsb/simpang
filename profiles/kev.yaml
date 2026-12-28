@@ -1,0 +1,23 @@
+id: kev
+name: Kev 0.8B / 4B / 9B
+status: tunable
+checked: 2026-12-28
+source: https://github.com/jaredpalmer/kev
+question_types: [choice, noul, score]
+limits:
+  context_tokens: 8192
+tuning:
+  method: lora_pointer_head
+  base: released_checkpoint   # not the Qwen3.5 base model
+confidence:
+  calibrated: true
+  after_training: refit_temperature
+rules:
+  - when: context_tokens > 8192
+    level: warn
+    message: Context is validated only up to 8,192 tokens.
+    source: https://github.com/jaredpalmer/kev
+  - when: "true"
+    level: suggest
+    message: Evaluate with shuffled option order; order can change the answer.
+    source: https://github.com/jaredpalmer/kev

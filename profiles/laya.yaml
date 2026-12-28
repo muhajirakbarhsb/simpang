@@ -1,0 +1,24 @@
+id: laya
+name: Laya
+status: tunable
+checked: 2026-12-28
+source: https://www.scriptbyai.com/jev-open-source-alternatives/
+question_types: [choice, noul, score]
+limits:
+  context_tokens: 8192
+tuning:
+  method: decision_head     # per question, not LoRA; layer settings hidden
+  cpu_ok: true
+rules:
+  - when: context_tokens > 8192
+    level: warn
+    message: Inputs above 8,192 tokens are handed to another reader model.
+    source: https://www.scriptbyai.com/jev-open-source-alternatives/
+  - when: method == "lora"
+    level: block
+    message: Laya is trained through a decision head, not LoRA.
+    source: https://www.scriptbyai.com/jev-open-source-alternatives/
+  - when: "true"
+    level: warn
+    message: The continuous-learning component has a separate license; check it before commercial use.
+    source: https://www.scriptbyai.com/jev-open-source-alternatives/

@@ -1,0 +1,21 @@
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+.ruff_cache/
+*.egg-info/
+dist/
+build/
+.env
+.env.*
+!.env.example
+# data & artefak besar
+checkpoints/
+runs/
+outputs/
+*.safetensors
+*.gguf
+*.bin
+evals/data/private/
+.DS_Store
+node_modules/
