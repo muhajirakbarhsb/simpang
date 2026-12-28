@@ -1,25 +1,43 @@
 # simpang
 
-**An open-source studio for decision models.** Every message an agent receives arrives at a *simpang*
-(Indonesian for "junction"): which tool, no tool, or ask for clarification? simpang helps you pick, test and tune the
-small decision model that answers that question quickly, cheaply and measurably, without memorising each model's
-quirks.
+**Turn your MCP tools into a small, measured router.**
+
+Every message an agent receives arrives at a *simpang* (Indonesian for "junction"): which tool, no tool, or ask for
+clarification? Most agents answer that with a big LLM on every turn. simpang finds out, with numbers, whether a small
+decision model can do it instead, faster and cheaper, and builds that router for you:
+
+1. **Point it at your MCP server** (or a YAML tool list, or agent traces). Tools are only read, never executed.
+2. **Get a routing dataset** drafted from your tools and reviewed by a human, always including *no tool needed* and
+   *needs clarification*.
+3. **Measure** small decision models against your current big-LLM router on a held-out test set: accuracy per tool,
+   confidence intervals, latency and cost.
+4. **Tune only if it pays off.** If the base model already meets your target, simpang tells you to stop.
+5. **Ship the router** as an endpoint, with a confidence threshold that falls back to your LLM when unsure.
 
 > Status: **stage 0 (proof)**. No release yet. See the [PRD](docs/PRD.md) (in Indonesian).
 
-## The core idea: model profiles
+## Why not just a fine-tuning tool?
 
-Decision models (with `choice`, `noul` and `score` questions) look alike from the outside, but their option limits,
-context length, tuning method and the meaning of their confidence scores differ. simpang records all of this in a
-**model profile** (`profiles/*.yaml`): the model's characteristics plus rules that `block`, `warn` or `suggest`, each
-with a reason and a source. The UI, the preflight check and training read the same profile, so a wrong configuration
-is refused **before a GPU spins up**.
+Fine-tuning tools such as Unsloth or NeMo AutoModel answer *"how do I train this model faster?"*. simpang answers
+*"which tool should my agent call, and can a small model do it as well as my LLM?"*. Training is one step, and
+simpang is happy to use those tools as its engines.
+
+| | Fine-tuning tools | simpang |
+|---|---|---|
+| You bring | A prepared dataset | Your MCP tools |
+| You get | Weights or an adapter | A router, plus evidence it is good enough |
+| Evaluation | Up to you | The core: held-out set, confidence intervals, per-tool accuracy, *no tool* cases, option-order effects, threshold sweep, comparison with a big LLM |
+| When the base model is already good | Trains anyway | Stops, no GPU spent |
+| Model quirks | Generic | Per-model profiles catch them before a GPU spins up (e.g. Kev must start from its released checkpoint, Nemotron cannot train from NVFP4, Laya has no LoRA path) |
+
+The hard part of tool routing is rarely the training run. It is the dataset, and knowing whether the result is real
+or noise.
 
 ## Scope: small decision models only
 
-simpang is for **small, non-generative decision models** (at most 10B parameters per variant) that return a
-probability for every option in one pass. The profile loader refuses anything larger. Hosted-only models and big LLMs
-appear only as baselines in evaluation reports.
+simpang targets **small, non-generative decision models** (at most 10B parameters per variant) that return a
+probability for every option in one pass, using `choice`, `noul` (yes/no) and `score` questions. The profile loader
+refuses anything larger. Hosted-only models and big LLMs appear only as baselines.
 
 | Profile | Status | Variants | License |
 |---|---|---|---|
@@ -28,19 +46,10 @@ appear only as baselines in evaluation reports.
 | Laya | tunable (full fine-tune; vega head) | 322M multilingual, 421M, vega 0.8B | Apache-2.0 |
 | Clef-flash | evaluation only | 9B | Apache-2.0 |
 
-Claims not yet confirmed in a primary source are marked `unverified` and can never block a job.
+Each **model profile** (`profiles/*.yaml`) records a model's limits and rules that `block`, `warn` or `suggest`, each
+with a source. Claims not yet confirmed in a primary source are marked `unverified` and can never block a job.
 
-## Flow
-
-1. Connect an MCP URL, a YAML tool list or agent traces (tools are only read, never executed).
-2. Pick a model by option count, input length and available GPU.
-3. Prepare data: an LLM drafts scenarios, a human approves, edits or drops the labels.
-4. Measure the base model, and stop there if it already meets the target.
-5. Train once the preflight check passes.
-6. Compare before and after, then export or serve an endpoint.
-
-Routing datasets always include "no tool needed" and "needs clarification" options, so the model is never forced to
-pick a tool for every message. The primary examples are Indonesian and mixed-language prompts.
+The first benchmark is **Indonesian and mixed-language** tool routing, where no public test set exists yet.
 
 ## Layout
 
@@ -48,10 +57,10 @@ pick a tool for every message. The primary examples are Indonesian and mixed-lan
 |---|---|
 | `docs/` | PRD and design notes |
 | `profiles/` | Model profiles (YAML) |
-| `src/simpang/` | Python package: profile loader and preflight check; later CLI, data and evaluation |
-| `adapters/` | Per-model training and inference adapters |
+| `src/simpang/` | Python package: profile loader and preflight check; next: MCP import, dataset, `simpang eval` |
+| `adapters/` | Per-model inference and training adapters (may wrap Unsloth, NeMo AutoModel or the model's own recipe) |
 | `worker/` | Data, evaluation and training jobs |
-| `apps/api/`, `apps/ui/` | Studio API and UI (stage 2) |
+| `apps/api/`, `apps/ui/` | Studio API and UI (stage 3) |
 | `evals/` | Indonesian routing test set and reports |
 | `tests/` | Tests |
 
@@ -73,12 +82,14 @@ Nemotron 3.5 Decision 8B: BLOCKED (2 findings)
 
 ## Roadmap
 
-| Stage | Deliverable |
-|---|---|
-| 0. Proof | CLI, test set, Nemotron base-model score |
-| 1. Tuning | Nemotron training, before/after report |
-| 2. Studio v0.1 | UI from MCP import to comparison, the small-model profiles |
-| 3. Studio v0.2 | Kev and Laya training, layer map, Langfuse trace import |
+Evaluation comes first: it is useful on its own, even if no model is ever tuned.
+
+| Stage | Deliverable | Go on when |
+|---|---|---|
+| 0. Measure | MCP import, Indonesian routing test set (200+ human-checked prompts), `simpang eval`: small models vs a big LLM on accuracy, latency and cost | There is a clear gap worth closing |
+| 1. Tune | Nemotron and Kev tuning through adapters, before/after report with confidence intervals | The gain beats the margin of error |
+| 2. Router | Serve the tuned model as a router endpoint with LLM fallback under a confidence threshold | Someone else installs it from this README |
+| 3. Studio | UI from MCP import to comparison, Laya, layer map, Langfuse trace import | Users or contributors beyond the author |
 
 ## License
 
