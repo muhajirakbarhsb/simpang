@@ -41,7 +41,7 @@ class LayaRouter(Router):
         ms = (time.perf_counter() - t0) * 1000
         ans = res.get("answers", {}).get(QUESTION, {})
         probs = next((ans[k] for k in ("probs", "probabilities", "distribution") if isinstance(ans.get(k), dict)), None)
-        conf = ans.get("confidence")
+        conf = ans.get("answer_confidence", ans.get("confidence"))  # probability of the chosen option
         if conf is None and probs and ans.get("choice") in probs:
             conf = probs[ans["choice"]]
         return Decision(choice=ans.get("choice"), confidence=conf, probs=probs, latency_ms=ms,
