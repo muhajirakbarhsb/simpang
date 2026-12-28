@@ -1,0 +1,20 @@
+id: clef-flash
+name: Clef-flash
+status: eval_only               # open weights, but no official local tuning recipe yet (Cloudflare offers tuning as a service)
+checked: 2026-12-28
+source: https://blog.cloudflare.com/clef-decision-models
+license: Apache-2.0
+architecture: Frozen Qwen3.5-9B backbone with rank-256 low-rank adapters and a routing head; has a vision encoder.
+question_types: [choice, noul, score]
+variants:                       # Clef (frozen Qwen3.8-27B) is out of scope: simpang covers small models only
+  - {name: flash, params_b: 9, context_tokens: 65536}
+limits:
+  hosted_on: workers-ai
+tuning:
+  method: none_local
+unverified: []
+rules:
+  - when: method == "lora" or method == "full_finetune"
+    level: block
+    message: Clef-flash is evaluation-only in simpang until an official local tuning recipe exists.
+    source: https://blog.cloudflare.com/clef-decision-models

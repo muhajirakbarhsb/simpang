@@ -1,36 +1,57 @@
 id: nemotron-3.5-decision-8b
 name: Nemotron 3.5 Decision 8B
-status: tunable            # tunable | eval_only
+status: tunable
 checked: 2026-12-28
-source: https://build.nvidia.com/nvidia/nemotron-3.5-decision-8b/modelcard
+source: https://docs.nvidia.com/nemo/automodel/recipes-e2e-examples/nemotron-3-5-decision   # NeMo AutoModel guide (Nightly docs); the model card itself could not be read
+license: null  # not stated in the sources read
+architecture: >-
+  Ministral 3 encoder (34 layers) read bidirectionally, with a decision head; does not generate text.
+  One forward pass gives a probability for every option.
 question_types: [choice, noul, score]
+variants:
+  - {name: 8b, params_b: 8.49, context_tokens: 262144, notes: "YaRN RoPE to 262,144 positions; ~17 GB in bf16"}
 limits:
-  max_options: 256
-  max_options_by_server: {transformers: 26}
-  context_tokens: 131072
+  training_max_tokens: 8192     # recipe default data.max_tokens; longer questions are skipped, not truncated
+  read_mode_default: single     # one question per read; packed read is optional
+  transformers_min_version: "5.23"
+  trust_remote_code: true
 tuning:
+  toolkit: nemo-automodel
   method: lora
-  allowed_precision: [bf16]
+  lora: {rank: 32, alpha: 64, dropout: 0.0, targets: [q_proj, k_proj, v_proj, o_proj, gate_proj, up_proj, down_proj]}
   frozen: [embeddings, decision_head]
-  target_groups: [attention, mlp]
-  min_vram_gib: 24
+  allowed_precision: [bf16]
+  inference_vram_gib: 16
+  lora_peak_vram_gib: 18        # short prompts; longer states need more
+  full_finetune: {precision: fp32, peak_vram_gib_per_gpu: 26, gpus: 8}
 confidence:
-  calibrated: false
-  after_training: fit_threshold
+  reported_metrics: [accuracy, nll, brier, ece]
+unverified:
+  - "Up to 256 options per question, 26 through the Hugging Face Transformers server (model card not readable)"
+  - "Whether probabilities are calibrated out of the box"
 rules:
-  - when: precision == "nvfp4"
+  - when: precision == "nvfp4" or precision == "fp8"
     level: block
-    message: Train from the BF16 checkpoint, then quantize after training.
+    message: Quantized checkpoints stop at setup. Post-train the BF16 checkpoint and quantize afterwards.
     source: https://docs.nvidia.com/nemo/automodel/recipes-e2e-examples/nemotron-3-5-decision
-  - when: vram_gib < 18
+  - when: method == "lora" and vram_gib < 18
     level: block
-    message: Training needs a GPU with more than 18 GiB.
-    source: https://build.nvidia.com/nvidia/nemotron-3.5-decision-8b/modelcard
-  - when: server == "transformers" and options > 26
+    message: LoRA training peaked at about 18 GiB on one GPU with short prompts.
+    source: https://docs.nvidia.com/nemo/automodel/recipes-e2e-examples/nemotron-3-5-decision
+  - when: vram_gib < 16
     level: block
-    message: The Transformers server supports only 26 options; use another server or two-stage routing.
-    source: https://build.nvidia.com/nvidia/nemotron-3.5-decision-8b/modelcard
-  - when: "true"
+    message: Inference needs about 16 GiB for the BF16 weights.
+    source: https://docs.nvidia.com/nemo/automodel/recipes-e2e-examples/nemotron-3-5-decision
+  - when: context_tokens > 8192
+    level: warn
+    message: The training recipe skips questions longer than 8,192 tokens unless data.max_tokens is raised (needs more memory).
+    source: https://docs.nvidia.com/nemo/automodel/recipes-e2e-examples/nemotron-3-5-decision
+  - when: context_tokens > 4096
     level: suggest
-    message: Default to accuracy mode and fit the confidence threshold on validation data.
+    message: Keep single-read mode for long states; it pulls ahead of packed read beyond roughly 2k to 4k tokens.
+    source: https://docs.nvidia.com/nemo/automodel/recipes-e2e-examples/nemotron-3-5-decision
+  - when: options > 26 and server == "transformers"
+    level: warn
+    message: Reported limit of 26 options through the Transformers server; consider two-stage routing.
     source: https://build.nvidia.com/nvidia/nemotron-3.5-decision-8b/modelcard
+    verified: false

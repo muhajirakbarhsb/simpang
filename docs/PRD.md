@@ -39,53 +39,64 @@ kedua adalah ML engineer yang ingin mengatur LoRA sampai tingkat layer.
 
 ## Profil model
 
-Tiga model pertama dipilih karena cara adaptasinya berbeda, sehingga menguji apakah konsep profil benar-benar berguna.
+**Cakupan: hanya decision model kecil.** Model non-generatif yang memberi probabilitas untuk setiap opsi dalam satu
+forward pass, dengan setiap varian maksimal **10B parameter**. Loader profil menolak varian yang lebih besar, jadi
+Kev-27B dan Clef (27B) tidak masuk. Model hosted (Jev) dan LLM besar hanya menjadi pembanding di laporan evaluasi.
 
-| Model | Karakteristik | Yang harus dilakukan studio |
+Tiga model yang bisa dilatih dipilih karena cara adaptasinya berbeda, sehingga menguji apakah konsep profil
+benar-benar berguna. Fakta di bawah sudah dicek ke sumber pada 2026-12-28; yang belum terbukti ditandai *belum
+terverifikasi* dan tidak boleh menjadi aturan `block`.
+
+| Model | Karakteristik (terverifikasi) | Yang harus dilakukan studio |
 |---|---|---|
-| [Nemotron 3.5 Decision 8B](https://build.nvidia.com/nvidia/nemotron-3.5-decision-8b/modelcard) | Sampai 256 opsi per pertanyaan, tetapi 26 lewat server Transformers. Konteks 131.072 token. Confidence tidak terkalibrasi. | Latih dari bobot BF16 dan [tolak NVFP4](https://docs.nvidia.com/nemo/automodel/recipes-e2e-examples/nemotron-3-5-decision). Minta GPU di atas 18 GiB. Pakai mode accuracy sebagai default. Cari ambang confidence dari data validasi. |
-| [Kev 0.8B, 4B, 9B](https://github.com/jaredpalmer/kev) | LoRA dan pointer head di atas Qwen3.5. Konteks tervalidasi 8.192 token. Urutan opsi bisa mengubah jawaban. | Mulai dari checkpoint rilis, bukan model dasar Qwen. Hitung ulang temperature setelah tuning. Uji dengan urutan opsi diacak. |
-| [Laya](https://www.scriptbyai.com/jev-open-source-alternatives/) | Encoder kecil yang bisa jalan di CPU. Input di atas 8.192 token dialihkan ke model pembaca lain. | Latih decision head per pertanyaan, bukan LoRA. Sembunyikan pengaturan layer. Peringatkan soal lisensi terpisah untuk komponen continuous learning. |
+| [Nemotron 3.5 Decision 8B](https://docs.nvidia.com/nemo/automodel/recipes-e2e-examples/nemotron-3-5-decision) | Encoder Ministral 3, 34 layer, dibaca dua arah, tidak menghasilkan teks; 8,49B parameter (~17 GB BF16). Posisi sampai 262.144 (YaRN), tetapi recipe training memakai 8.192 token dan melewati pertanyaan yang lebih panjang. Mode baca default: satu pertanyaan per baca. Butuh Transformers ≥ 5.23. *Belum terverifikasi:* batas 256 opsi (26 lewat server Transformers), kalibrasi bawaan, lisensi. | Latih dari BF16, tolak NVFP4/FP8 (recipe berhenti di setup). LoRA rank 32 ke attention + MLP, embeddings dan decision head dibekukan. Inferensi ~16 GiB, LoRA ~18 GiB untuk prompt pendek. Cari ambang confidence dari data validasi (recipe melaporkan ECE dan Brier). |
+| [Kev 0.8B, 4B, 9B](https://github.com/jaredpalmer/kev) | LoRA rank 16 + pointer head di atas Qwen3.5-Base, Apache-2.0, API sama dengan System One. Konteks tervalidasi 8.192 token. Temperature sudah disertakan di tiap checkpoint. | Mulai dari checkpoint rilis (`--init_from`): dari model dasar Qwen hasilnya 0,33 vs 0,84. Rencanakan ~1.000 contoh (400 masih sebatas noise). Uji dengan urutan opsi diacak (*belum terverifikasi* bahwa urutan mengubah jawaban). |
+| [Laya](https://huggingface.co/convaiinnovations/laya) ([repo](https://github.com/NandhaKishorM/laya)) | Encoder non-autoregresif, Apache-2.0. Multilingual 322M (mmBERT, konteks 1.024, bisa sampai 8.192), Inggris 421M (konteks 512). Input panjang dialihkan ke engine vega (reader 0,8B beku, 73.728 token). Model dasar hampir acak tanpa training. | Pakai varian multilingual untuk bahasa Indonesia. Encoder di-fine-tune penuh (RLCD), vega melatih head per pertanyaan; tidak ada jalur LoRA. *Belum terverifikasi:* latensi CPU dan lisensi terpisah untuk continuous learning. |
 
-Model lain masuk sebagai **evaluasi saja** sampai jalur tuning lokalnya terbukti. Contohnya
-[Clef](https://blog.cloudflare.com/clef-decision-models), yang tuning-nya ditawarkan lewat layanan Cloudflare. Jev
-menjadi pembanding lewat API karena bobotnya tidak dirilis.
+Model lain masuk sebagai **evaluasi saja**:
+[Clef-flash](https://blog.cloudflare.com/clef-decision-models) (Qwen3.5-9B beku + adapter, Apache-2.0, bobot terbuka)
+sampai ada recipe tuning lokal resmi, karena tuning-nya baru ditawarkan sebagai layanan Cloudflare. Jev menjadi
+pembanding lewat API karena bobotnya tidak dirilis.
 
 ### Isi satu profil
 
-Contoh berikut adalah usulan skema, bukan format resmi dari pembuat model. Lihat `profiles/`.
+Contoh berikut (dipersingkat) adalah usulan skema, bukan format resmi dari pembuat model. Versi lengkap ada di
+`profiles/`.
 
 ```yaml
 id: nemotron-3.5-decision-8b
+status: tunable
 question_types: [choice, noul, score]
+variants:
+  - {name: 8b, params_b: 8.49, context_tokens: 262144}
 limits:
-  max_options: 256
-  max_options_by_server: {transformers: 26}
-  context_tokens: 131072
+  training_max_tokens: 8192
+  read_mode_default: single
 tuning:
   method: lora
-  allowed_precision: [bf16]
+  lora: {rank: 32, alpha: 64}
   frozen: [embeddings, decision_head]
-  target_groups: [attention, mlp]
-  min_vram_gib: 24
-confidence:
-  calibrated: false
-  after_training: fit_threshold
+  allowed_precision: [bf16]
+  lora_peak_vram_gib: 18
+unverified:
+  - Up to 256 options, 26 through the Transformers server
 rules:
-  - when: precision == nvfp4
+  - when: precision == "nvfp4"
     level: block
-    message: Pakai checkpoint BF16, lalu kuantisasi setelah training.
+    message: Post-train the BF16 checkpoint and quantize afterwards.
+    source: https://docs.nvidia.com/nemo/automodel/recipes-e2e-examples/nemotron-3-5-decision
 ```
 
-Setiap aturan punya tingkat `block`, `warn`, atau `suggest`, plus alasan dan tautan sumber. Dengan begitu pengguna
-tahu apa yang harus dilakukan dan kenapa.
+Setiap aturan punya tingkat `block`, `warn`, atau `suggest`, plus alasan dan tautan sumber. Aturan yang belum
+terverifikasi (`verified: false`) hanya boleh `warn` atau `suggest`. Dengan begitu pengguna tahu apa yang harus
+dilakukan, kenapa, dan seberapa yakin sumbernya.
 
 ### Pilihan sampai tingkat layer
 
 Mode Simple memakai setelan dari profil. Mode Expert menampilkan peta layer untuk memilih target LoRA, rank, dan
 layer beku, tetapi hanya untuk bagian yang memang didukung model.
 
-Nemotron 3.5 Decision adalah Transformer, bukan Mamba. Kontrol Mamba baru muncul bila ada profil decision model yang
+Nemotron 3.5 Decision adalah encoder Transformer (Ministral 3), bukan Mamba. Kontrol Mamba baru muncul bila ada profil decision model yang
 memakai layer tersebut.
 
 ## Alur dan kebutuhan
@@ -125,8 +136,8 @@ memperbaiki dataset berikutnya.
 - **Lokal, jalur utama:** `docker compose up` menjalankan UI, API, Postgres, dan worker.
 - **Uji coba di cloud:** Cloud Run service untuk UI dan API, serta Cloud Run job untuk training. Dataset dan adapter
   disimpan di Cloud Storage.
-- **Batas job:** task GPU di Cloud Run dibatasi [satu jam](https://exodus.elim.io/blog/gpus-on-cloud-run), sehingga
-  checkpoint dan resume wajib ada.
+- **Batas job:** task GPU di Cloud Run dibatasi [satu jam](https://exodus.elim.io/blog/gpus-on-cloud-run) (tanpa
+  GPU 168 jam; sumber sekunder, cek ulang ke halaman quotas Google), sehingga checkpoint dan resume wajib ada.
 - **Rahasia:** API key dan token MCP dienkripsi, tidak ditulis ke log, dan tidak ikut diekspor bersama dataset.
 - **Lisensi:** Apache-2.0 untuk kode studio. Bobot tiap model tetap mengikuti lisensi aslinya.
 
@@ -160,7 +171,7 @@ Setiap tahap menghasilkan sesuatu yang bisa dipublikasikan, sehingga proyek teta
 |---|---|---|
 | 0. Pembuktian | CLI, data uji, dan skor model dasar Nemotron | Masih ada ruang perbaikan yang jelas |
 | 1. Tuning | Training Nemotron, laporan sebelum dan sesudah | Kenaikan melewati margin kesalahan |
-| 2. Studio v0.1 | UI dari impor MCP sampai perbandingan, tiga profil model | Orang lain berhasil memasangnya dari README |
+| 2. Studio v0.1 | UI dari impor MCP sampai perbandingan, profil decision model kecil | Orang lain berhasil memasangnya dari README |
 | 3. Studio v0.2 | Training Kev dan Laya, peta layer, impor Langfuse | Ada pengguna atau kontributor di luar pembuat |
 
 ### Risiko

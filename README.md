@@ -15,7 +15,20 @@ context length, tuning method and the meaning of their confidence scores differ.
 with a reason and a source. The UI, the preflight check and training read the same profile, so a wrong configuration
 is refused **before a GPU spins up**.
 
-Initial profiles: Nemotron 3.5 Decision 8B, Kev, Laya.
+## Scope: small decision models only
+
+simpang is for **small, non-generative decision models** (at most 10B parameters per variant) that return a
+probability for every option in one pass. The profile loader refuses anything larger. Hosted-only models and big LLMs
+appear only as baselines in evaluation reports.
+
+| Profile | Status | Variants | License |
+|---|---|---|---|
+| Nemotron 3.5 Decision 8B | tunable (LoRA) | 8.49B | not stated in the sources read |
+| Kev | tunable (LoRA + pointer head) | 0.8B, 4B, 9B | Apache-2.0 |
+| Laya | tunable (full fine-tune; vega head) | 322M multilingual, 421M, vega 0.8B | Apache-2.0 |
+| Clef-flash | evaluation only | 9B | Apache-2.0 |
+
+Claims not yet confirmed in a primary source are marked `unverified` and can never block a job.
 
 ## Flow
 
@@ -48,15 +61,14 @@ pick a tool for every message. The primary examples are Indonesian and mixed-lan
 python -m venv .venv && source .venv/bin/activate
 pip install -e ".[dev]"
 pytest
-simpang check profiles/nemotron-3.5-decision-8b.yaml --precision nvfp4 --vram 16
+simpang check profiles/nemotron-3.5-decision-8b.yaml --precision nvfp4 --method lora --vram 16
 ```
 
 ```
-[BLOCK  ] Train from the BF16 checkpoint, then quantize after training.
-[BLOCK  ] Training needs a GPU with more than 18 GiB.
-[SUGGEST] Default to accuracy mode and fit the confidence threshold on validation data.
+[BLOCK  ] Quantized checkpoints stop at setup. Post-train the BF16 checkpoint and quantize afterwards.
+[BLOCK  ] LoRA training peaked at about 18 GiB on one GPU with short prompts.
 
-Nemotron 3.5 Decision 8B: BLOCKED (3 findings)
+Nemotron 3.5 Decision 8B: BLOCKED (2 findings)
 ```
 
 ## Roadmap
@@ -65,7 +77,7 @@ Nemotron 3.5 Decision 8B: BLOCKED (3 findings)
 |---|---|
 | 0. Proof | CLI, test set, Nemotron base-model score |
 | 1. Tuning | Nemotron training, before/after report |
-| 2. Studio v0.1 | UI from MCP import to comparison, three model profiles |
+| 2. Studio v0.1 | UI from MCP import to comparison, the small-model profiles |
 | 3. Studio v0.2 | Kev and Laya training, layer map, Langfuse trace import |
 
 ## License

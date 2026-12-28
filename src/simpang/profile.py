@@ -8,10 +8,13 @@ from pathlib import Path
 from typing import Any, Literal
 
 import yaml
-from pydantic import BaseModel, Field, HttpUrl
+from pydantic import BaseModel, Field, HttpUrl, model_validator
+
+# simpang is for *small decision models*: non-generative models that score a fixed set of options.
+MAX_PARAMS_B = 10.0
 
 Level = Literal["block", "warn", "suggest"]
-_VARS = ("precision", "vram_gib", "options", "context_tokens", "server", "method")
+_VARS = ("precision", "vram_gib", "options", "context_tokens", "server", "method", "variant")
 
 
 class Rule(BaseModel):
@@ -19,6 +22,20 @@ class Rule(BaseModel):
     level: Level
     message: str
     source: HttpUrl
+    verified: bool = True  # False = not confirmed in a primary source
+
+    @model_validator(mode="after")
+    def _unverified_never_blocks(self) -> Rule:
+        if self.level == "block" and not self.verified:
+            raise ValueError(f"rule {self.when!r}: an unverified rule may warn or suggest, not block")
+        return self
+
+
+class Variant(BaseModel):
+    name: str
+    params_b: float
+    context_tokens: int | None = None
+    notes: str | None = None
 
 
 class Profile(BaseModel):
@@ -27,17 +44,31 @@ class Profile(BaseModel):
     status: Literal["tunable", "eval_only"]
     checked: date
     source: HttpUrl
+    license: str | None = None
+    architecture: str
     question_types: list[Literal["choice", "noul", "score"]]
+    variants: list[Variant]
     limits: dict[str, Any] = Field(default_factory=dict)
     tuning: dict[str, Any] = Field(default_factory=dict)
     confidence: dict[str, Any] = Field(default_factory=dict)
+    unverified: list[str] = Field(default_factory=list)  # claims we could not confirm yet
     rules: list[Rule] = Field(default_factory=list)
+
+    @model_validator(mode="after")
+    def _small_models_only(self) -> Profile:
+        big = [v.name for v in self.variants if v.params_b > MAX_PARAMS_B]
+        if big:
+            raise ValueError(
+                f"{self.id}: variants {big} exceed {MAX_PARAMS_B:g}B; simpang covers small decision models only"
+            )
+        return self
 
 
 class Finding(BaseModel):
     level: Level
     message: str
     source: str
+    verified: bool
 
 
 def load_profile(path: str | Path) -> Profile:
@@ -74,6 +105,7 @@ def check(profile: Profile, **job: Any) -> list[Finding]:
         except TypeError:  # comparing None: the variable was not given
             hit = False
         if hit:
-            found.append(Finding(level=rule.level, message=rule.message, source=str(rule.source)))
+            found.append(Finding(level=rule.level, message=rule.message,
+                                 source=str(rule.source), verified=rule.verified))
     order = {"block": 0, "warn": 1, "suggest": 2}
     return sorted(found, key=lambda f: order[f.level])

@@ -2,23 +2,42 @@ id: laya
 name: Laya
 status: tunable
 checked: 2026-12-28
-source: https://www.scriptbyai.com/jev-open-source-alternatives/
+source: https://huggingface.co/convaiinnovations/laya
+license: Apache-2.0
+architecture: >-
+  Non-autoregressive encoder decision engine (System 1). Optional "vega" engine: a frozen 0.8B reader with a small
+  head per question for long inputs.
 question_types: [choice, noul, score]
+variants:
+  - {name: multilingual, params_b: 0.322, context_tokens: 1024, notes: "mmBERT-base; max_len up to 8,192. Use for Indonesian."}
+  - {name: english, params_b: 0.421, context_tokens: 512, notes: "ModernBERT-large"}
+  - {name: typed-decisions, params_b: 0.421, context_tokens: 1024}
+  - {name: vega-0.8b, params_b: 0.8, context_tokens: 73728, notes: "frozen reader; 4B reader optional (out of the default path)"}
 limits:
-  context_tokens: 8192
+  router_long_inputs: vega      # with vegaml installed, Router sends longer inputs to vega
 tuning:
-  method: decision_head     # per question, not LoRA; layer settings hidden
-  cpu_ok: true
+  encoder: {method: full_finetune, algorithm: RLCD}   # rewrites all encoder weights
+  vega: {method: logistic_head_per_question, backbone: frozen}
+  continuous_learning: not_included
+confidence:
+  calibrated_by_training: true  # RLCD = RL for calibrated decisions
+unverified:
+  - "CPU latency (~453 ms English, ~192 ms multilingual on a 56-core CPU)"
+  - "Continuous learning requires a separately licensed vegaml-learn package"
 rules:
-  - when: context_tokens > 8192
-    level: warn
-    message: Inputs above 8,192 tokens are handed to another reader model.
-    source: https://www.scriptbyai.com/jev-open-source-alternatives/
   - when: method == "lora"
     level: block
-    message: Laya is trained through a decision head, not LoRA.
-    source: https://www.scriptbyai.com/jev-open-source-alternatives/
-  - when: "true"
+    message: Laya encoders are fully fine-tuned (RLCD) and vega trains a head per question; there is no LoRA path.
+    source: https://github.com/NandhaKishorM/laya
+  - when: variant == "english"
     level: warn
-    message: The continuous-learning component has a separate license; check it before commercial use.
-    source: https://www.scriptbyai.com/jev-open-source-alternatives/
+    message: The English checkpoint has a 512-token context; use the multilingual checkpoint for Indonesian and mixed-language prompts.
+    source: https://huggingface.co/convaiinnovations/laya
+  - when: variant == "multilingual" and context_tokens > 1024
+    level: warn
+    message: The multilingual checkpoint cuts input at 1,024 tokens by default; raise max_len (up to 8,192) or route long inputs to vega.
+    source: https://huggingface.co/convaiinnovations/laya
+  - when: "true"
+    level: suggest
+    message: Base checkpoints are near chance zero-shot; plan to train before comparing with other models.
+    source: https://huggingface.co/convaiinnovations/laya

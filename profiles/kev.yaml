@@ -1,23 +1,42 @@
 id: kev
-name: Kev 0.8B / 4B / 9B
+name: Kev
 status: tunable
 checked: 2026-12-28
 source: https://github.com/jaredpalmer/kev
+license: Apache-2.0
+architecture: Rank-16 LoRA adapter plus a small pointer head on a Qwen3.5 base model; System One compatible API.
 question_types: [choice, noul, score]
+variants:                       # Kev-27B (full fine-tune, 51 GB) is out of scope: simpang covers small models only
+  - {name: 0.8b, params_b: 0.8, context_tokens: 8192, notes: "shipped temperature 2.35"}
+  - {name: 4b, params_b: 4, context_tokens: 8192, notes: "shipped temperature 2.41"}
+  - {name: 9b, params_b: 9, context_tokens: 8192, notes: "shipped temperature 2.19"}
 limits:
-  context_tokens: 8192
+  validated_context_tokens: 8192
+  server_max_state_tokens: 65536   # 422 beyond; KEV_TRUNCATE_STATES=1 reads the first 65,536
 tuning:
   method: lora_pointer_head
-  base: released_checkpoint   # not the Qwen3.5 base model
+  init_from: released_checkpoint   # e.g. --init_from jaredpalmer/kev-4b
+  suggested_lr: 2.0e-5
 confidence:
-  calibrated: true
-  after_training: refit_temperature
+  shipped_temperature: true        # KEV_TEMPERATURE=1.0 for raw probabilities
+unverified:
+  - "Option order can change an answer"
+  - "Refitting temperature on held-out data did not help the 4B model"
 rules:
   - when: context_tokens > 8192
     level: warn
-    message: Context is validated only up to 8,192 tokens.
+    message: Accuracy is validated up to 8,192 tokens; at 16k a drop of more than 3 points cannot be ruled out.
+    source: https://github.com/jaredpalmer/kev
+  - when: method == "from_base"
+    level: block
+    message: Start from the released Kev checkpoint (--init_from). Starting from the Qwen base threw away the decision training (0.33 vs 0.84 in one report).
     source: https://github.com/jaredpalmer/kev
   - when: "true"
     level: suggest
-    message: Evaluate with shuffled option order; order can change the answer.
+    message: Plan on about 1,000 labelled records; with 400 the gain was inside the noise.
     source: https://github.com/jaredpalmer/kev
+  - when: "true"
+    level: suggest
+    message: Evaluate with shuffled option order.
+    source: https://github.com/jaredpalmer/kev
+    verified: false
