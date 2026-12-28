@@ -32,7 +32,7 @@ class Example(BaseModel):
     state: str  # the user's message, optionally with short prior context
     label: str  # an option id: a tool, `none` or `clarify`
     label_source: LabelSource
-    lang: Literal["id", "en", "mixed"] = "id"
+    lang: str = Field(default="id", pattern=r"^([a-z]{2,3}(-[A-Za-z0-9]+)?|mixed)$")  # BCP-47 code or "mixed"
     split: Split | None = None
     tags: list[str] = Field(default_factory=list)  # e.g. ambiguous, typo, slang, multi-intent
     note: str | None = None

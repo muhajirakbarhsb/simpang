@@ -75,7 +75,7 @@ The first benchmark is **Indonesian and mixed-language** tool routing, where no 
 | `docs/` | PRD and design notes |
 | `examples/` | A sample tool list and labelled prompts showing the dataset format |
 | `profiles/` | Model profiles (YAML) |
-| `src/simpang/` | Python package: profiles + preflight check, MCP tool import, routing dataset; next: `simpang eval` |
+| `src/simpang/` | Python package: profiles + preflight check, MCP tool import, routing dataset, `simpang eval` and routers |
 | `adapters/` | Per-model inference and training adapters (may wrap Unsloth, NeMo AutoModel or the model's own recipe) |
 | `worker/` | Data, evaluation and training jobs |
 | `apps/api/`, `apps/ui/` | Studio API and UI (stage 3) |
@@ -97,7 +97,18 @@ simpang tools https://mcp.deepwiki.com/mcp --server deepwiki -o tools.yaml
 # validate, split and export a routing dataset (see examples/README.md for the format)
 simpang dataset validate examples/assistant/sample.jsonl --tools examples/assistant/tools.yaml
 simpang dataset export examples/assistant/sample.jsonl --tools examples/assistant/tools.yaml -o systemone.jsonl
+
+# compare routers on the same test set (accuracy with 95% CI, no-tool / clarify, option-order flips,
+# latency, cost, confidence threshold sweep); --shuffle N adds runs with shuffled option order
+simpang eval examples/assistant/sample.jsonl --tools examples/assistant/tools.yaml \
+  --router keyword --router laya:multilingual --router claude --shuffle 1 -o report.md
 ```
+
+Routers: `keyword` (no-dependency floor), `laya[:multilingual|english]` (`pip install "simpang[laya]"`, runs on a
+laptop), `claude[:model-id]` (`pip install "simpang[claude]"`, credentials from `ANTHROPIC_API_KEY` or an
+`ant auth login` profile; default `claude-opus-5-5` at low effort, answers constrained to the option ids). Datasets
+can be in any language: `lang` takes a BCP-47 code (`id`, `en`, `ms`, `jv`, ...) or `mixed`, and the report splits
+accuracy per language.
 
 ```
 [BLOCK  ] Quantized checkpoints stop at setup. Post-train the BF16 checkpoint and quantize afterwards.

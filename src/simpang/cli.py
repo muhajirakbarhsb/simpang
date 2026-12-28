@@ -10,8 +10,10 @@
 from __future__ import annotations
 
 import argparse
+import json
 import sys
 from collections import Counter
+from pathlib import Path
 
 from simpang import dataset, tools
 from simpang.profile import check, load_profile
@@ -75,6 +77,35 @@ def cmd_dataset(a: argparse.Namespace) -> int:
     return 2
 
 
+def cmd_eval(a: argparse.Namespace) -> int:
+    from simpang import eval as ev
+    from simpang.routers import get_router
+
+    ts = _load_tools(a.tools)
+    examples = dataset.load(a.data)
+    if a.split:
+        examples = [e for e in examples if e.split == a.split]
+    if a.limit:
+        examples = examples[: a.limit]
+    if not examples:
+        print("no examples to evaluate (check --split)")
+        return 2
+    summaries, all_rows = [], {}
+    for spec in a.router:
+        router = get_router(spec)
+        print(f"evaluating {router.name} on {len(examples)} examples x {a.shuffle + 1} option orders…")
+        rows = ev.run(router, examples, ts, shuffles=a.shuffle)
+        summaries.append(ev.summarize(router.name, rows))
+        all_rows[router.name] = ev.rows_as_dicts(rows)
+    md = ev.report_markdown(summaries, a.data)
+    print("\n" + md)
+    if a.output:
+        Path(a.output).write_text(md)
+        Path(a.output).with_suffix(".json").write_text(json.dumps({"summaries": summaries, "rows": all_rows}, indent=1, ensure_ascii=False))
+        print(f"report: {a.output} (+ .json with every answer)")
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     p = argparse.ArgumentParser(prog="simpang", description="Turn your MCP tools into a small, measured router.")
     sub = p.add_subparsers(dest="cmd", required=True)
@@ -105,6 +136,17 @@ def main(argv: list[str] | None = None) -> int:
     d.add_argument("--test", type=float, default=0.2)
     d.add_argument("--validation", type=float, default=0.1)
     d.set_defaults(func=cmd_dataset)
+
+    e = sub.add_parser("eval", help="evaluate routers on a labelled dataset")
+    e.add_argument("data")
+    e.add_argument("--tools", required=True)
+    e.add_argument("--router", action="append", required=True,
+                   help="keyword | laya[:multilingual] | claude[:model-id]; repeat to compare")
+    e.add_argument("--split", choices=["train", "validation", "test"])
+    e.add_argument("--shuffle", type=int, default=0, help="extra runs with shuffled option order")
+    e.add_argument("--limit", type=int, help="evaluate only the first N examples (smoke test)")
+    e.add_argument("-o", "--output", help="write the report (markdown) and a .json with every answer")
+    e.set_defaults(func=cmd_eval)
 
     a = p.parse_args(argv)
     if a.cmd == "dataset" and a.action == "export" and not a.output:
